@@ -1,14 +1,17 @@
-# version: "3.7"
+name: referral-mgmt
 
 services:
-  gateway:
-    build:
-      context: ./gateway
-
   frontend:
+    image: referral-mgmt-frontend:local
     build:
       context: ./frontend
 
   backend:
+    image: referral-mgmt-backend:local
     build:
       context: .
+      dockerfile: backend.Dockerfile
+
+  gateway:
+    ports: !override
+      - "8081:80"

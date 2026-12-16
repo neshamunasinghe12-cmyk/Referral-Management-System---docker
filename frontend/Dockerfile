@@ -1,41 +1,39 @@
 # syntax=docker/dockerfile:1.3
-#--------------------------------------------
-# Dev Stage - Assembles and Builds Frontend
-#--------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22-alpine as dev
+FROM openmrs/openmrs-reference-application-3-frontend:qa AS base
 
-ARG APP_SHELL_VERSION=next
+FROM node:22-alpine AS injector
+WORKDIR /work
+ARG CACHE_BUST=r17
+ENV CACHE_BUST=${CACHE_BUST}
+COPY --from=base /usr/share/nginx/html/importmap.json ./importmap.json
+COPY --from=base /usr/share/nginx/html/routes.registry.json ./routes.registry.json
+COPY local-modules/openmrs-esm-referrals-app-1.0.0.tgz ./module.tgz
+COPY local-modules/openmrs-esm-patient-orders-app-13.0.1.tgz ./orders-app.tgz
+RUN mkdir -p /work/pkg /work/dist /work/orders-pkg /work/orders-dist && \
+    tar -xzf ./module.tgz -C /work/pkg && \
+    tar -xzf ./orders-app.tgz -C /work/orders-pkg && \
+    cp -R /work/pkg/package/dist/* /work/dist/ && \
+    cp -R /work/orders-pkg/package/dist/* /work/orders-dist/ && \
+    node -e " \
+      const fs = require('fs'); \
+      const cb = process.env.CACHE_BUST || 'r17'; \
+      const im = JSON.parse(fs.readFileSync('importmap.json', 'utf8')); \
+      im.imports['@openmrs/esm-referrals-app'] = './openmrs-esm-referrals-app-1.0.0-' + cb + '/openmrs-esm-referrals-app.js'; \
+      im.imports['@openmrs/esm-patient-orders-app'] = './openmrs-esm-patient-orders-app-13.0.1-' + cb + '/openmrs-esm-patient-orders-app.js'; \
+      fs.writeFileSync('importmap.json', JSON.stringify(im)); \
+      const reg = JSON.parse(fs.readFileSync('routes.registry.json', 'utf8')); \
+      const modRoutes = JSON.parse(fs.readFileSync('/work/dist/routes.json', 'utf8')); \
+      reg.routes = reg.routes || {}; \
+      reg.routes['@openmrs/esm-referrals-app'] = modRoutes; \
+      fs.writeFileSync('routes.registry.json', JSON.stringify(reg)); \
+    "
 
-RUN mkdir -p /app
-WORKDIR /app
-
-COPY spa-assemble-config.json .
-COPY spa-build-config.json .
-
-ARG CACHE_BUST
-RUN npx --legacy-peer-deps openmrs@${APP_SHELL_VERSION:-next} assemble --manifest --mode config --config spa-assemble-config.json --target ./spa
-RUN npx --legacy-peer-deps openmrs@${APP_SHELL_VERSION:-next} build --build-config spa-build-config.json --target ./spa
-RUN if [ ! -f ./spa/index.html ]; then echo 'Build failed. Please check the logs above for details. This may have happened because of an update to a library that OpenMRS depends on.'; exit 1; fi
-
-#--------------------------------------------
-# Runtime Stage - Published Image
-#--------------------------------------------
-FROM nginx:1.31-alpine
-
-RUN apk update && \
-    apk upgrade && \
-    # add more utils for sponge and envsubst
-    apk add --no-cache moreutils
-
-# clear any default files installed by nginx
-RUN rm -rf /usr/share/nginx/html/*
-
-COPY startup.sh /usr/local/bin/startup.sh
-RUN chmod +x /usr/local/bin/startup.sh
-
-COPY nginx.conf /etc/nginx/nginx.conf
-
-COPY --from=dev /app/spa /usr/share/nginx/html
-COPY config-core_demo.json /usr/share/nginx/html
-
-CMD ["/usr/local/bin/startup.sh"]
+FROM openmrs/openmrs-reference-application-3-frontend:qa
+ARG CACHE_BUST=r17
+RUN rm -f /usr/share/nginx/html/importmap.json.br /usr/share/nginx/html/importmap.json.gz \
+          /usr/share/nginx/html/routes.registry.json.br /usr/share/nginx/html/routes.registry.json.gz
+COPY --from=injector /work/importmap.json /usr/share/nginx/html/importmap.json
+COPY --from=injector /work/routes.registry.json /usr/share/nginx/html/routes.registry.json
+COPY --from=injector /work/dist /usr/share/nginx/html/openmrs-esm-referrals-app-1.0.0-${CACHE_BUST}
+COPY --from=injector /work/orders-dist /usr/share/nginx/html/openmrs-esm-patient-orders-app-13.0.1-${CACHE_BUST}
+COPY config-core_demo.json /usr/share/nginx/html/config-core_demo.json

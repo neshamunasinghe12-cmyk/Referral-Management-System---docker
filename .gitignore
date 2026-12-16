@@ -13,3 +13,8 @@ CLAUDE.md
 .cursor/
 .aider*
 .clinerules
+
+# Local build artifacts
+modules/*.war
+modules/*.omod
+frontend/local-modules/*.tgz
