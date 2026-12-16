@@ -3,7 +3,7 @@ FROM openmrs/openmrs-reference-application-3-frontend:qa AS base
 
 FROM node:22-alpine AS injector
 WORKDIR /work
-ARG CACHE_BUST=r17
+ARG CACHE_BUST=r33
 ENV CACHE_BUST=${CACHE_BUST}
 COPY --from=base /usr/share/nginx/html/importmap.json ./importmap.json
 COPY --from=base /usr/share/nginx/html/routes.registry.json ./routes.registry.json
@@ -16,7 +16,7 @@ RUN mkdir -p /work/pkg /work/dist /work/orders-pkg /work/orders-dist && \
     cp -R /work/orders-pkg/package/dist/* /work/orders-dist/ && \
     node -e " \
       const fs = require('fs'); \
-      const cb = process.env.CACHE_BUST || 'r17'; \
+      const cb = process.env.CACHE_BUST || 'r26'; \
       const im = JSON.parse(fs.readFileSync('importmap.json', 'utf8')); \
       im.imports['@openmrs/esm-referrals-app'] = './openmrs-esm-referrals-app-1.0.0-' + cb + '/openmrs-esm-referrals-app.js'; \
       im.imports['@openmrs/esm-patient-orders-app'] = './openmrs-esm-patient-orders-app-13.0.1-' + cb + '/openmrs-esm-patient-orders-app.js'; \
@@ -29,7 +29,7 @@ RUN mkdir -p /work/pkg /work/dist /work/orders-pkg /work/orders-dist && \
     "
 
 FROM openmrs/openmrs-reference-application-3-frontend:qa
-ARG CACHE_BUST=r17
+ARG CACHE_BUST=r33
 RUN rm -f /usr/share/nginx/html/importmap.json.br /usr/share/nginx/html/importmap.json.gz \
           /usr/share/nginx/html/routes.registry.json.br /usr/share/nginx/html/routes.registry.json.gz
 COPY --from=injector /work/importmap.json /usr/share/nginx/html/importmap.json
